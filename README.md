@@ -1,8 +1,8 @@
-# Label Reviewer
+# Satellite Remote Sensing Data Integration Platform · 卫星遥感数据集成平台
 
-**Review & Analytics Beta · Windows x64 · 15 December 2026 · API 8**
+**Adaptive GOCI-II & Sentinel-2 mosaics · Windows x64 · API 15**
 
-Find possible oil slicks in Sentinel-1, Sentinel-2 and Landsat 8/9 imagery, correct their outlines and inspect the results over time. The reviewer runs on your computer and opens in a browser. You can start with a single GeoTIFF or search Google Earth Engine (GEE) and process a queue of crops.
+Find possible oil slicks in Sentinel-1, Sentinel-2, Landsat 8/9, NISAR L2 GCOV and GOCI-II L2 RhoC imagery, correct their outlines and inspect the results over time. The reviewer runs on your computer and opens in a browser. You can start with a single GeoTIFF or search Google Earth Engine (GEE) and process a queue of crops.
 
 **Start with local imagery** if you want to draw or check polygons. The Windows package supports manual review without a Google account, Python installation or model weights. The interface is in Chinese. This guide uses the exact button labels alongside English instructions.
 
@@ -10,7 +10,7 @@ Find possible oil slicks in Sentinel-1, Sentinel-2 and Landsat 8/9 imagery, corr
 
 ## Quick start
 
-1. Download the **Windows x64** ZIP from the GitHub release. Extract the entire folder. Keep `Sentinel1OilSpillReviewer.exe` and `_internal` together.
+1. Download the **Windows x64** ZIP from the GitHub release. Extract the entire folder. Keep `卫星遥感数据集成平台.exe` and `_internal` together.
 2. Open the EXE, choose a writable workspace containing your imagery and click **启动审核**. Keep the launcher open while you work.
 3. In the browser, select **本地审核** (Local review). Choose a pending image from the left panel. The editor overlays any matching Shapefile.
 4. Press **F**, drag around a slick and release to close the outline. Use **Ctrl+Z** to undo. If the image has no layer yet, **创建 SHP 并完成** creates one beside the GeoTIFF.
@@ -43,11 +43,61 @@ OilReview/
 
 Older workspaces may keep their state in `S1_Review/.review-data/`. The app reuses that location automatically. Back up the state folder together with the imagery and preserve relative paths.
 
+## GOCI-II by Slot
+
+1. Open **卫星影像** and select **GOCI-II · RhoC**. Choose one of the 12 East Asia LA slots on the map or in the grid. The guide outlines come from a reference observation. Each preview and export uses the selected file's own geometry.
+2. Set the UTC date range and choose **检索 Slot**. Each results page covers one UTC day. The timeline uses the acquisition time recorded for the slot. The archive filename retains the parent observation time. Missing or unverified products are counted separately. If all metadata requests fail, retry the search.
+3. Use **播放** or step between actual observations. Pause before submitting a download. With no boxes, the download covers the complete 2,780 × 2,780 slot. Draw one or more boxes for smaller files. Clear all boxes to return to full-slot export.
+4. Use **加入下载队列** to stage work or **下载整个 Slot 到待审** to start immediately. Native exports are downloaded in strips. A temporary connection error triggers one retry of the affected strip. Recent validated subsets may be reused from the local cache. GOCI-II exports go to **GEE_Imports** for manual review, with no segmentation model applied.
+
+### Display and scientific values
+
+- RGB uses RhoC at 660, 555 and 490 nm. OEI is computed as `RhoC_490 ** RhoC_380` before any display transformation.
+- The default display spans the mean ± 2.5 population standard deviations across the slot, independently per RGB channel. Adjust the multiplier or switch to percentile clipping. **当前视窗** recalculates the display limits when you pan or zoom.
+- The OEI colorbar displays the numeric endpoints. Choose Gray, Red–Blue, Spectral, Viridis or Plasma. Local review supports the same controls for GOCI-II GeoTIFFs.
+- The exported Float32 GeoTIFF retains the native geostationary grid and five bands in order, RhoC_660, RhoC_555, RhoC_490, RhoC_380 and OEI. Display settings do not change the export. OEI is a visual aid and cannot establish the presence of oil on its own.
+
+Data come from the [NOSC GOCI-II archive](https://nosc.go.kr/opendap/GOCI-II/) over OPeNDAP. No Earth Engine or Earthdata sign-in is required for these products. The East Asia LA slots do not cover the Persian Gulf.
+
+## GOCI-II adaptive detail
+
+- Search GOCI-II L2 RhoC by slot and UTC day. The map begins with a small overview. Zooming in changes the sampling stride from 4 to 2 to 1. The labels show approximate 1 km, 500 m and nominal 250 m input spacing. Ground distances vary with viewing geometry.
+- **Full Resolution** loads all four native 2,780 × 2,780 reflectance arrays for the selected time. The app requests at most two native strips in parallel for that load. It can reuse the arrays for view changes and downloads. Switching acquisition times returns to automatic detail so scrolling through a day will not trigger a full-slot download for each timestamp.
+- At higher zoom levels, the app reads an aligned window with a margin around the visible area. The display is reprojected for the web map. **当前视窗** estimates stretch limits from the current view at the selected sampling level. Automatic detail uses overview statistics for the global stretch of a partial window. Full Resolution uses native inputs. Inspect the exported Float32 bands for measurements.
+- Recent arrays remain available when switching scenes. The shared disk cache is capped at 256 MiB. Validated data subsets are reusable for up to 72 hours, subject to eviction. Metadata has separate expiry periods. Each complete four-band slot requires about 118 MiB of uncompressed sample data. A separate 192 MiB limit applies to retained decoded arrays in each running service. Working buffers and browser memory are additional.
+- **清缓存** clears temporary NOSC files and retained arrays. Exported GeoTIFFs, shapefiles, model weights and review records are preserved. Other running versions may still hold their own in-memory copies. A new network request can refill the cache.
+
+## NISAR search and preview
+
+- Open **卫星影像**, choose **NISAR · GCOV**, set the date range, WGS84 bounds and orbit direction, then select a granule. Search uses NASA CMR and includes the ASF Validated, Provisional and Beta L2 GCOV V1 collections. Results show the UTC acquisition time, track, frame, polarization and processing tier.
+- **GIBS · 日合成** shows NASA's daily WMS mosaic. The orange footprint outlines the selected granule. Nearby scenes from the same date can also appear. GIBS supplies a rendered image with a fixed color scheme.
+- **ASF · 单景极化** displays the georeferenced browse image for a specific granule, frequency and polarization. Changing the polarization switches to this view when an ASF preview is available. The science export retains the selected band in either view.
+- Available channels come from each granule's CMR metadata and ASF browse assets. The selector handles frequencies A and B and the HH, HV, VV, VH, RH and RV power terms when supplied. A VV-only Arctic scene can expose just **B-VV**. Unsupported channels are omitted. Single-channel scenes open their ASF preview automatically when available.
+- The preview uses the corner coordinates in the ASF KML overlay to identify the native grid, including Arctic polar stereographic EPSG:3413, then reprojects it to the map. For scenes split at the antimeridian, search and crop one side at a time. The map uses Web Mercator and does not cover the poles.
+
+## Scientific GeoTIFF crops
+
+1. Browse without signing in. For a scientific crop, create a [NASA Earthdata Login user token](https://urs.earthdata.nasa.gov/documentation/for_users/user_token). Open **Earthdata 下载授权**, paste only the token and select **验证并使用令牌** and wait for **Earthdata · 检查通过**. A timeout leaves the token in memory and allows either a retry or a direct crop. Only a successful, uncached import confirms end-to-end access. Alternatively, set EARTHDATA_TOKEN in the launch environment. Google authorization is separate.
+2. Choose a band and draw one or more boxes. Use **加入下载队列** to stage crops or **立即下载 GCOV 到待审** to submit them. The task panel shows processing stages, NASA job IDs, progress and errors. A missing token leaves staged jobs on hold.
+3. NASA Harmony extracts the selected diagonal covariance term and spatial subset. The local importer keeps the returned native grid and linear gamma-zero power in a single-band Float32 GeoTIFF. Invalid and out-of-box pixels are masked. The origin and dataset path are recorded in provenance.json. For example, B-VV selects /science/LSAR/GCOV/grids/frequencyB/VVVV.
+4. Completed crops appear in **本地审核** under GEE_Imports. Draw and save polygons using the usual editing tools. NISAR tasks skip the Sentinel-1 and optical models. The existing models were not validated for NISAR L-band inputs.
+
+User tokens entered in the UI are held in service memory. Clearing the token affects future submissions. Restarting the service clears the in-memory queue and credentials. Finish active jobs before upgrading. A local cancellation can leave an already submitted remote Harmony job running. Never put tokens or credentials in a GitHub issue.
+
+For data interpretation and authorization details see the [ASF GCOV guide](https://nisar-docs.asf.alaska.edu/gcov/) and [Harmony instructions](https://nisar-docs.asf.alaska.edu/harmony/). See [release notes](RELEASE_NOTES.md) for verification limits.
+
 ## Earth Engine
+
+### Sentinel-2 overpass mosaics
+
+Search results group Sentinel-2 L2A granules by ESA datatake before pagination. Processing baseline variants of a granule are consolidated. Different platforms and datatakes stay separate, even on the same day.
+
+The search rectangle and cloud threshold filter eligible tiles. The preview and six-band export share a deterministic mosaic. Less cloudy tiles receive priority in valid overlap areas. Tile-level cloud percentages cannot guarantee a cloud-free scene. The interface reports the number of contributing tiles and exported provenance lists their asset IDs.
+
 
 ### Connect and find imagery
 
-1. Open **GEE 影像** and expand **Google 项目与本机推理设置**. Enter the ID or number of a Google Cloud project registered for Earth Engine.
+1. Open **卫星影像** and expand **Google 项目与本机推理设置**. Enter the ID or number of a Google Cloud project registered for Earth Engine.
 2. Select **Google 只读授权**, complete Google's authorization in the browser, then choose **保存并验证连接**. Use your own account and project. See the [Earth Engine setup guide](https://developers.google.com/earth-engine/guides/python_install) for account and project setup.
 3. Select a sensor, inclusive UTC dates and WGS84 bounds. Enter west, south, east and north coordinates or use **用地图范围**. Click **检索影像**.
 4. For SAR, filter ascending or descending passes. Open a row to preview the strip assembled from slices of the same spacecraft and absolute orbit. Optical results are individual scenes with a scene-wide cloud filter.
@@ -161,16 +211,24 @@ Open **本地审核**. Use the mouse wheel to zoom and drag in selection mode to
 
 The archive uses the review index. Normal saves advance the queue without rescanning the workspace. A saved correction counts as one activity event. The image still appears only once in the approved inventory.
 
+## Batch review and removal
+
+Use the checkboxes in **本地待审影像** to select pending scenes. **全选** selects the current search results. Changing the search clears the selection. Click **一键完成审核** to accept the files on disk as they are, or **删除** to move the selected images and associated files to the workspace trash. Check the file list before confirming. A scene without a SHP is recorded as an empty review. Unsaved changes on a selected scene block the action.
+
+**本景后停止** stops after the current scene. Successful actions stay committed. Errors are listed separately and the remaining items stay selected. Use **返工** to revisit approved scenes and the manifests under **.review-trash** to recover removed files.
+
 ## Maps and charts
 
 | View | What it measures | How to update |
 | --- | --- | --- |
-| **成果地图** · Results map | Approved polygons and representative points by default. **工作目录全部 SHP** also includes pending and external layers. | **更新成果** |
+| **成果地图** · Results map | Filter by acquisition year and month (UTC). These controls apply to polygons, points and the 1 km frequency layer. Select a month with **全部年份** to compare that calendar month across all years. **清除时间筛选** restores all dates. Undated records appear only with both filters cleared and never contribute to frequency. Use **更新成果** after external file changes. **工作目录全部 SHP** also includes pending and external layers. | **更新成果** |
 | **溢油频次** · Occurrence | Distinct UTC acquisition dates on which a polygon touches a 1 km × 1 km equal-area cell in EPSG:6933. Choose Spectral, Viridis or Plasma. | Update the map and enable the frequency layer. |
-| **数据图表** · Charts | Individual feature areas in logarithmic groups and the sum of areas by acquisition month. Choose a year and either **仅 GEE_Imports** or **全部已审**. | Open for the first snapshot, then click **刷新统计**. |
+| **数据图表** · Charts | Individual feature areas in logarithmic groups and the sum of areas by acquisition month. Select a single year or **多年对比** for 2022–2026. Choose either **仅 GEE_Imports** or **全部已审**. | Open for the first snapshot, then click **刷新统计**. |
 | **活动记录** · Activity | Reviews, checked candidates and additions by local workday. Colours rank distinct positive daily counts over 26 weeks, from purple to red. Grey means zero. | Reopen the panel. Hover for exact counts. |
 
 **Example.** Two overlapping crops acquired on the same UTC day each contain a 2 km² polygon in the same grid cell. That cell gains **one occurrence day**. The monthly chart adds **4 km²** because it sums both records. This total can include repeated observations, overlapping crops and alternative model outputs. Frequency also depends on observation coverage. Neither chart alone establishes a change in pollution risk.
+
+In **多年对比**, click a year to toggle its line. Hover over a month or use the Tab key to compare monthly totals and reviewed crop counts. A year with no records is listed as unavailable. The month count includes partially reviewed months. The curves use the raw sum of reviewed feature areas without coverage normalization. Select **返回单年** to restore the distribution and annual details.
 
 The charts calculate WGS84 ellipsoidal area in km². A multipart record is one feature. Months with reviewed imagery and zero detections show zero. Months without reviewed imagery appear as gaps. Undated layers remain visible as vectors. Use the largest-feature link to investigate an outlier in **返工**. Refreshing reuses cached areas for unchanged files.
 
@@ -230,7 +288,7 @@ To start directly in a workspace, choose an available port. Replace the example 
 & $app -m PyInstaller --noconfirm Sentinel1OilSpillReviewer.spec
 ```
 
-Distribute the entire `dist/Sentinel1OilSpillReviewer/` folder. The executable uses the historical Sentinel-1 filename and supports all three sensor families.
+Distribute the entire `dist/SatelliteDataPlatform/` folder. The Windows executable is named 卫星遥感数据集成平台.exe.
 
 ### Optional Sentinel-1 atlas
 
@@ -242,9 +300,6 @@ The source includes a separate utility for a folder of paired Sentinel-1 VV rast
 ```
 
 ## Research use and acknowledgements
-
 Dark SAR features can also arise from low winds, rain and natural surface films. Treat predictions as candidates and document your review criteria, sensor coverage and area thresholds. This Beta assists interpretation. Its software tests do not measure detection accuracy.
-
 See the [release history](RELEASE_NOTES.md) for version-specific changes and [third-party notices](THIRD_PARTY_NOTICES.md) for bundled components. The optional basemap uses [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright). The public SegFormer B0 checkpoint is credited in the [model table](#local-models).
-
 Developed and documented with assistance from OpenAI ChatGPT.
